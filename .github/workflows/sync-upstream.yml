@@ -1,0 +1,80 @@
+﻿name: Sync upstream CMToolbox/WARP.yaml
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout customized fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge upstream main when clean
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/CMToolbox/WARP.yaml.git
+          git fetch upstream main
+          UPSTREAM_SHA="$(git rev-parse upstream/main)"
+          echo "upstream=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT"
+            echo "Already contains upstream $UPSTREAM_SHA"
+            exit 0
+          fi
+          if git merge --no-edit upstream/main; then
+            echo "status=merged" >> "$GITHUB_OUTPUT"
+            git push origin HEAD:main
+            echo "Merged upstream $UPSTREAM_SHA and pushed to main"
+          else
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+            git merge --abort || true
+            echo "Upstream $UPSTREAM_SHA conflicts with customized files; production was NOT changed"
+          fi
+
+      - name: Open an issue when upstream needs a manual merge
+        if: steps.merge.outputs.status == 'conflict'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MARKER="UPSTREAM_SYNC_CONFLICT"
+          OPEN="$(gh issue list --state open --limit 100 --json number,title,body --jq '.[] | select(.body | contains("'"$MARKER"'")) | .number' | head -n1)"
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --body "Upstream still has unpulled changes at commit \`$UPSTREAM_SHA\` (${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Production remains on the customized code."
+          else
+            gh issue create \
+              --title "Upstream WARP.yaml update needs manual merge: ${UPSTREAM_SHA:0:7}" \
+              --body "<!-- $MARKER -->
+          Upstream \`CMToolbox/WARP.yaml\` has new commits (head: \`$UPSTREAM_SHA\`) that conflict with this fork's customized \`_worker.js\`.
+
+          This fork keeps extra features that upstream does not have:
+          - KV \`config:endpoints:v1\` custom endpoints API
+          - KV \`config:landingNodes:v1\` pinned VPN Gate residential nodes
+          - KV \`config:landing:v1\` landing switch
+          - customized mihomo template (DNS, rules, ad group, url-test settings)
+
+          For safety the automatic sync did NOT force-overwrite production code. To update, create a branch, run \`git merge upstream/main\`, resolve conflicts, verify with \`node --check _worker.js\` / \`mihomo -t\`, then merge to \`main\`; Cloudflare Workers Builds will deploy automatically.
+
+          Upstream commit: ${{ github.server_url }}/CMToolbox/WARP.yaml/commit/$UPSTREAM_SHA
+          Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+          fi
