@@ -18,3 +18,7 @@
 1. `.github/workflows/sync-upstream.yml` 每 6 小时检查并尝试合并 `CMToolbox/WARP.yaml` 的 `main`。
 2. 上游改动与定制无冲突时会自动合并并推送 `main`，Cloudflare 的 Git 集成随即自动构建部署。
 3. 如果上游改到 `_worker.js` 导致冲突，工作流不会强推覆盖生产，而是自动开/更新 GitHub Issue 提醒人工合并。
+
+## 自动部署验证
+
+- 2026-12-27：已通过 Cloudflare Workers Builds 从本 fork 的 `main` 构建并部署成功；生产订阅、管理员接口与自定义端点/住宅配置均验证正常。
