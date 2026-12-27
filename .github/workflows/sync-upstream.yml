@@ -1,4 +1,4 @@
-﻿name: Sync upstream CMToolbox/WARP.yaml
+name: Sync upstream CMToolbox/WARP.yaml
 
 on:
   schedule:
@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: write
 
 concurrency:
   group: upstream-sync
@@ -26,6 +27,8 @@ jobs:
       - name: Merge upstream main when clean
         id: merge
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -42,6 +45,7 @@ jobs:
           if git merge --no-edit upstream/main; then
             echo "status=merged" >> "$GITHUB_OUTPUT"
             git push origin HEAD:main
+            gh workflow run deploy.yml --ref main
             echo "Merged upstream $UPSTREAM_SHA and pushed to main"
           else
             echo "status=conflict" >> "$GITHUB_OUTPUT"
