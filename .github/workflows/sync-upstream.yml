@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
   actions: write
 
 concurrency:
@@ -53,32 +52,19 @@ jobs:
             echo "Upstream $UPSTREAM_SHA conflicts with customized files; production was NOT changed"
           fi
 
-      - name: Open an issue when upstream needs a manual merge
+      - name: Flag conflict for manual merge
         if: steps.merge.outputs.status == 'conflict'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream }}
         shell: bash
         run: |
-          set -euo pipefail
-          MARKER="UPSTREAM_SYNC_CONFLICT"
-          OPEN="$(gh issue list --state open --limit 100 --json number,title,body --jq '.[] | select(.body | contains("'"$MARKER"'")) | .number' | head -n1)"
-          if [ -n "$OPEN" ]; then
-            gh issue comment "$OPEN" --body "Upstream still has unpulled changes at commit \`$UPSTREAM_SHA\` (${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Production remains on the customized code."
-          else
-            gh issue create \
-              --title "Upstream WARP.yaml update needs manual merge: ${UPSTREAM_SHA:0:7}" \
-              --body "<!-- $MARKER -->
-          Upstream \`CMToolbox/WARP.yaml\` has new commits (head: \`$UPSTREAM_SHA\`) that conflict with this fork's customized \`_worker.js\`.
-
-          This fork keeps extra features that upstream does not have:
-          - KV \`config:endpoints:v1\` custom endpoints API
-          - KV \`config:landingNodes:v1\` pinned VPN Gate residential nodes
-          - KV \`config:landing:v1\` landing switch
-          - customized mihomo template (DNS, rules, ad group, url-test settings)
-
-          For safety the automatic sync did NOT force-overwrite production code. To update, create a branch, run \`git merge upstream/main\`, resolve conflicts, verify with \`node --check _worker.js\` / \`mihomo -t\`, then merge to \`main\`; Cloudflare Workers Builds will deploy automatically.
-
-          Upstream commit: ${{ github.server_url }}/CMToolbox/WARP.yaml/commit/$UPSTREAM_SHA
-          Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
-          fi
+          {
+            echo "## Upstream sync needs a manual merge"
+            echo ""
+            echo "Upstream \`CMToolbox/WARP.yaml\` has new commits that conflict with this fork's customized \`_worker.js\`."
+            echo "Production was NOT changed. The customized features remain live."
+            echo ""
+            echo "Upstream commit: \`${{ steps.merge.outputs.upstream }}\`"
+            echo ""
+            echo "Resolve locally by merging \`upstream/main\`, verifying \`node --check _worker.js\`, committing and pushing \`main\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Upstream sync conflict: merge upstream/main manually; production was not overwritten."
+          exit 1
