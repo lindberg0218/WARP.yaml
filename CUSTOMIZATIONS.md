@@ -1,24 +1,25 @@
 ﻿# 定制说明 / Customizations
 
-本仓库是 [CMToolbox/WARP.yaml](https://github.com/CMToolbox/WARP.yaml) 的 fork，`main` 分支保留线上正在使用的定制版 `_worker.js`。
+本仓库是 [CMToolbox/WARP.yaml](https://github.com/CMToolbox/WARP.yaml) 的 fork。
 
-## 与上游的差异
+## 当前基线
 
-- `_worker.js`：在 WARP.yaml 基础上增加了 KV 配置接口：
-  - `config:endpoints:v1` / `/api/endpoints`：200 个优选端点池（AmneziaWG 13 + MASQUE_H2 183 + MASQUE_H3 4）
-  - `config:landingNodes:v1` / `/api/landing`：精选固定住宅节点（VPN Gate OpenVPN）
-  - `config:landing:v1` / `/api/settings`：住宅落地开关
-- `_worker.js` 内的 mihomo 模板：`interval=600`、`lazy=true`、`find-process-mode=off`、`store-selected=false`、`respect-rules` + `direct-nameserver`、6 个 rule-provider 走代理源 `fastly.jsdelivr.net`、可切换的广告拦截组。
-- `wrangler.toml`：绑定本账号的 KV 命名空间 `12c3484470fb4002b5762a0987e3734d`。
+- 已同步上游主分支 `115371640e`（2026-12-31，Build 2026-12-31 23:40:00）。
+- 包含上游最新能力：OpenRung 链式来源、自选 chains（SOCKS5/HTTP/HTTPS）、VPN Gate 不限数量库存、🤖 AI 智能体分组、新版管理面板/版本升级视图、注册入口在线更新兜底、MASQUE iOS Karing 修复等。
+- `admin/README/CHANGELOG/wrangler.toml` 均为上游最新版本；`wrangler.toml` 仅把 KV id 改为本部署的 `12c3484470fb4002b5762a0987e3734d`。
 
-敏感内容（管理员密码 `ADMIN`、WARP 凭证、订阅 token）只存在 Cloudflare Secret/KV，不在本仓库中。
+## 在最新上游上保留的定制点（`_worker.js` 增量约 8.9KB）
 
-## 自动更新
+1. `config:endpoints:v1`：`resolveEndpoints()` 优先读 KV 固定端点池，保持当前 100 个唯一优选 IP（AmneziaWG 33 + MASQUE_H2 63 + MASQUE_H3 4）。
+2. `config:landingNodes:v1`：`handleSub()` 若检测到固定住宅列表，则直接使用（当前 17 个日本住宅），不再每次拉取 VPN Gate 上游；未固定或关闭时自动回退上游原生动态逻辑。
+3. `config:landing:v1`：住宅固定列表开关。
+4. 兼容原管理接口：`GET/POST /api/endpoints`、`GET/POST /api/landing`、`GET/POST /api/settings`，沿用上游 `requireAuth`。
+5. 上游新增的链式节点、OpenRung、AI 分组等逻辑保持原样，由上游代码继续工作。
 
-1. `.github/workflows/sync-upstream.yml` 每 6 小时检查并尝试合并 `CMToolbox/WARP.yaml` 的 `main`。
-2. 上游改动与定制无冲突时会自动合并并推送 `main`，Cloudflare 的 Git 集成随即自动构建部署。
-3. 如果上游改到 `_worker.js` 导致冲突，工作流不会强推覆盖生产，而是自动开/更新 GitHub Issue 提醒人工合并。
+敏感内容（ADMIN、WARP 凭证、订阅 token）只在 Cloudflare Secret/KV，不在本仓库。
 
-## 自动部署验证
+## 自动同步
 
-- 2026-12-27：已通过 Cloudflare Workers Builds 从本 fork 的 `main` 构建并部署成功；生产订阅、管理员接口与自定义端点/住宅配置均验证正常。
+- `.github/workflows/sync-upstream.yml` 每 6 小时检查上游 main；可无冲突合并时自动合并并调用部署工作流。
+- 若上游修改 `_worker.js` 与定制补丁冲突（当前上游 12-28 之后有多批更新）：不覆盖生产，以 GitHub Actions warning + Job Summary 提示人工 rebase 定制补丁，不反复发失败邮件。
+- `.github/workflows/deploy.yml`：main 推送修改 `_worker.js`/`wrangler.toml` 或手动 dispatch 时，`wrangler@4.176.2 deploy` 自动部署。
