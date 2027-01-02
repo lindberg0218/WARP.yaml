@@ -52,7 +52,7 @@ jobs:
             echo "Upstream $UPSTREAM_SHA conflicts with customized files; production was NOT changed"
           fi
 
-      - name: Flag conflict for manual merge
+      - name: Report conflict for manual merge (non-fatal)
         if: steps.merge.outputs.status == 'conflict'
         shell: bash
         run: |
@@ -66,5 +66,4 @@ jobs:
             echo ""
             echo "Resolve locally by merging \`upstream/main\`, verifying \`node --check _worker.js\`, committing and pushing \`main\`."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::Upstream sync conflict: merge upstream/main manually; production was not overwritten."
-          exit 1
+          echo "::warning::Upstream sync conflict persists: merge upstream/main manually; production was not overwritten. This warning repeats every 6 hours until resolved, but does not fail the job or send failure email."
